@@ -717,6 +717,16 @@ def viewer():
     return None if _viewer is None else _viewer()
 
 
+def _faer_version():
+    "The version of felupe-faer or None if it is not installed."
+    try:
+        from importlib.metadata import version
+
+        return version("felupe-faer")
+    except Exception:
+        return None
+
+
 def info():
     import scipy
 
@@ -733,6 +743,7 @@ def info():
             "numpy": np.__version__,
             "scipy": scipy.__version__,
             "python": sys.version.split()[0],
+            "faer": _faer_version(),
             "hello": _shown(hello.strip("\n")) + "\n" if hello.strip() else "",
             "viewer": _viewer is not None,
         }
@@ -870,6 +881,12 @@ async function boot({ base, felupe, wheel, bridge, files }) {
   await py.runPythonAsync(
     `import micropip\nawait micropip.install(${JSON.stringify([felupe, "tensortrax"])})`
   );
+  // the sparse direct solver felupe-faer (a WebAssembly wheel from PyPI), which FElupe
+  // uses by default if it is installed (FElupe 12.4 or newer), optional
+  status("Installing felupe-faer");
+  await py
+    .runPythonAsync(`import micropip\nawait micropip.install("felupe-faer")`)
+    .catch((error) => console.warn("felupe-faer could not be installed", error));
   status("Starting FElupe");
   py.FS.mkdirTree("/lib/felupe_web");
   py.FS.writeFile("/lib/felupe_web/felupe_web.py", bridge);
@@ -948,7 +965,7 @@ self.onmessage = ({ data }) => {
 </script>
 
 <script type="module">
-const PYODIDE = "314.0.7";
+const PYODIDE = "314.0.8";
 const PYODIDE_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE}/full/`;
 
 const $ = (selector) => document.querySelector(selector);
@@ -1530,7 +1547,7 @@ function failed(message) {
   clearInterval(ticker);
   setRunButton(false);
   setStatus("Python failed to load", "error");
-  output.error(`${message}\n\nPython runs with Pyodide from cdn.jsdelivr.net and installs FElupe from PyPI. Check the connection and press Run to try again.`);
+  output.error(`${message}\n\nPython runs with Pyodide from cdn.jsdelivr.net and installs FElupe and felupe-faer from PyPI. Check the connection and press Run to try again.`);
   expandOutput();
 }
 
@@ -1598,7 +1615,8 @@ function onMessage({ data }) {
       const { info } = data;
       $("#version").textContent = info.felupe;
       startViewer(data.viewer, info.felupe);
-      $("#version").title = `FElupe ${info.felupe}, Python ${info.python}, NumPy ${info.numpy}, SciPy ${info.scipy}, Pyodide ${PYODIDE}`;
+      $("#version").title = `FElupe ${info.felupe}, Python ${info.python}, NumPy ${info.numpy}, SciPy ${info.scipy}, ` +
+        (info.faer ? `felupe-faer ${info.faer}, ` : "") + `Pyodide ${PYODIDE}`;
       if (info.hello && info.hello !== defaultCode) {
         if (editor.value === defaultCode) editor.value = info.hello;
         defaultCode = info.hello;
